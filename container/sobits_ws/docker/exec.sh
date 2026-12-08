@@ -26,5 +26,12 @@ else
     exit 1
 fi
 
+# On hosts with isolated CPUs (isolcpus), keep the shell on the host's non-isolated CPUs;
+# Docker would otherwise let everything started in it run on the isolated RT cores.
+SHELL_CMD=(/bin/bash)
+if [ -n "$(cat /sys/devices/system/cpu/isolated 2>/dev/null)" ]; then
+    SHELL_CMD=(taskset -c "$(awk '/Cpus_allowed_list/{print $2}' /proc/self/status)" /bin/bash)
+fi
+
 echo "Entering container: ${CONTAINER_NAME}"
-docker compose -p ${PROJECT_NAME} exec -it --user ${USERNAME} ${SERVICE_NAME} /bin/bash
+docker compose -p ${PROJECT_NAME} exec -it --user ${USERNAME} ${SERVICE_NAME} "${SHELL_CMD[@]}"

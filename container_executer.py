@@ -5,6 +5,19 @@ import os
 import subprocess
 import tkinter
 
+def container_shell_cmd():
+    # On hosts with isolated CPUs (isolcpus), keep the shell on the host's non-isolated CPUs;
+    # Docker would otherwise let everything started in it run on the isolated RT cores.
+    try:
+        with open("/sys/devices/system/cpu/isolated") as f:
+            isolated = f.read().strip()
+    except OSError:
+        isolated = ""
+    if not isolated:
+        return "/bin/bash"
+    cpus = ",".join(str(c) for c in sorted(os.sched_getaffinity(0)))
+    return "taskset -c %s /bin/bash" % cpus
+
 class ContainerExecuter():
     def __init__(self):
         self.tk = tkinter.Tk()
@@ -72,7 +85,7 @@ class ContainerExecuter():
             else:
                 if operation == "exec":
                     print("[%s] container has been executed."%container_id)
-                    cmd = "gnome-terminal -- bash -c 'docker exec -it --user ${USER} %s /bin/bash; bash'"%(container_id)
+                    cmd = "gnome-terminal -- bash -c 'docker exec -it --user ${USER} %s %s; bash'"%(container_id, container_shell_cmd())
                 
                 elif operation == "start":
                     print("[%s] container has been started."%container_id)

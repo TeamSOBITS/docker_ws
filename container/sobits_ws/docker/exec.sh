@@ -26,5 +26,14 @@ else
     exit 1
 fi
 
+# Keep the host shell's CPU set inside the container when it is restricted (isolcpus, taskset, cpuset);
+# Docker would otherwise allow every CPU. Unrestricted hosts get a plain shell.
+SHELL_CMD=(/bin/bash)
+ALLOWED=$(awk '/Cpus_allowed_list/{print $2}' /proc/self/status)
+N_ALLOWED=$(echo "${ALLOWED}" | awk -F, '{n=0; for(i=1;i<=NF;i++){k=split($i,r,"-"); n+=(k==2)?r[2]-r[1]+1:1} print n}')
+if [ -n "${ALLOWED}" ] && [ "${N_ALLOWED}" -lt "$(getconf _NPROCESSORS_ONLN)" ]; then
+    SHELL_CMD=(taskset -c "${ALLOWED}" /bin/bash)
+fi
+
 echo "Entering container: ${CONTAINER_NAME}"
-docker compose -p ${PROJECT_NAME} exec -it --user ${USERNAME} ${SERVICE_NAME} /bin/bash
+docker compose -p ${PROJECT_NAME} exec -it --user ${USERNAME} ${SERVICE_NAME} "${SHELL_CMD[@]}"

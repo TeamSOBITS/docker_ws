@@ -5,6 +5,14 @@ import os
 import subprocess
 import tkinter
 
+def container_shell_cmd():
+    # Keep this process's CPU set inside the container when it is restricted (isolcpus, taskset, cpuset);
+    # Docker would otherwise allow every CPU. Unrestricted hosts get a plain shell.
+    allowed = sorted(os.sched_getaffinity(0))
+    if len(allowed) >= (os.cpu_count() or 0):
+        return "/bin/bash"
+    return "taskset -c %s /bin/bash" % ",".join(str(c) for c in allowed)
+
 class ContainerExecuter():
     def __init__(self):
         self.tk = tkinter.Tk()
@@ -72,7 +80,7 @@ class ContainerExecuter():
             else:
                 if operation == "exec":
                     print("[%s] container has been executed."%container_id)
-                    cmd = "gnome-terminal -- bash -c 'docker exec -it --user ${USER} %s /bin/bash; bash'"%(container_id)
+                    cmd = "gnome-terminal -- bash -c 'docker exec -it --user ${USER} %s %s; bash'"%(container_id, container_shell_cmd())
                 
                 elif operation == "start":
                     print("[%s] container has been started."%container_id)

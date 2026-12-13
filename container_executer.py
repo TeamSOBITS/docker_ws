@@ -6,17 +6,12 @@ import subprocess
 import tkinter
 
 def container_shell_cmd():
-    # On hosts with isolated CPUs (isolcpus), keep the shell on the host's non-isolated CPUs;
-    # Docker would otherwise let everything started in it run on the isolated RT cores.
-    try:
-        with open("/sys/devices/system/cpu/isolated") as f:
-            isolated = f.read().strip()
-    except OSError:
-        isolated = ""
-    if not isolated:
+    # Keep this process's CPU set inside the container when it is restricted (isolcpus, taskset, cpuset);
+    # Docker would otherwise allow every CPU. Unrestricted hosts get a plain shell.
+    allowed = sorted(os.sched_getaffinity(0))
+    if len(allowed) >= (os.cpu_count() or 0):
         return "/bin/bash"
-    cpus = ",".join(str(c) for c in sorted(os.sched_getaffinity(0)))
-    return "taskset -c %s /bin/bash" % cpus
+    return "taskset -c %s /bin/bash" % ",".join(str(c) for c in allowed)
 
 class ContainerExecuter():
     def __init__(self):

@@ -26,11 +26,13 @@ else
     exit 1
 fi
 
-# On hosts with isolated CPUs (isolcpus), keep the shell on the host's non-isolated CPUs;
-# Docker would otherwise let everything started in it run on the isolated RT cores.
+# Keep the host shell's CPU set inside the container when it is restricted (isolcpus, taskset, cpuset);
+# Docker would otherwise allow every CPU. Unrestricted hosts get a plain shell.
 SHELL_CMD=(/bin/bash)
-if [ -n "$(cat /sys/devices/system/cpu/isolated 2>/dev/null)" ]; then
-    SHELL_CMD=(taskset -c "$(awk '/Cpus_allowed_list/{print $2}' /proc/self/status)" /bin/bash)
+ALLOWED=$(awk '/Cpus_allowed_list/{print $2}' /proc/self/status)
+N_ALLOWED=$(echo "${ALLOWED}" | awk -F, '{n=0; for(i=1;i<=NF;i++){k=split($i,r,"-"); n+=(k==2)?r[2]-r[1]+1:1} print n}')
+if [ -n "${ALLOWED}" ] && [ "${N_ALLOWED}" -lt "$(getconf _NPROCESSORS_ONLN)" ]; then
+    SHELL_CMD=(taskset -c "${ALLOWED}" /bin/bash)
 fi
 
 echo "Entering container: ${CONTAINER_NAME}"
